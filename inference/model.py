@@ -53,34 +53,34 @@ class ModelArgs:
         mscale (float): Scaling factor for extended attention.
     """
     max_batch_size: int = 8
-    max_seq_len: int = 4096 * 4
+    max_seq_len: int = 256
     dtype: Literal["bf16", "fp8"] = "bf16"
     scale_fmt: Optional[str] = None
-    vocab_size: int = 102400
-    dim: int = 2048
-    inter_dim: int = 10944
-    moe_inter_dim: int = 1408
-    n_layers: int = 27
-    n_dense_layers: int = 1
-    n_heads: int = 16
+    vocab_size: int = 8192
+    dim: int = 256
+    inter_dim: int = 1024
+    moe_inter_dim: int = 256
+    n_layers: int = 2
+    n_dense_layers: int = 2
+    n_heads: int = 4
     # moe
-    n_routed_experts: int = 64
-    n_shared_experts: int = 2
-    n_activated_experts: int = 6
+    n_routed_experts: int = 4
+    n_shared_experts: int = 1
+    n_activated_experts: int = 1
     n_expert_groups: int = 1
     n_limited_groups: int = 1
     score_func: Literal["softmax", "sigmoid"] = "softmax"
     route_scale: float = 1.
     # mla
     q_lora_rank: int = 0
-    kv_lora_rank: int = 512
-    qk_nope_head_dim: int = 128
-    qk_rope_head_dim: int = 64
-    v_head_dim: int = 128
+    kv_lora_rank: int = 64
+    qk_nope_head_dim: int = 32
+    qk_rope_head_dim: int = 32
+    v_head_dim: int = 64
     # yarn
-    original_seq_len: int = 4096
+    original_seq_len: int = 256
     rope_theta: float = 10000.0
-    rope_factor: float = 40
+    rope_factor: float = 2.0
     beta_fast: int = 32
     beta_slow: int = 1
     mscale: float = 1.
@@ -800,7 +800,7 @@ class Transformer(nn.Module):
 
 if __name__ == "__main__":
     torch.set_default_dtype(torch.bfloat16)
-    torch.set_default_device("cuda")
+    torch.set_default_device("cpu")
     torch.manual_seed(0)
     args = ModelArgs()
     x = torch.randint(0, args.vocab_size, (2, 128))
