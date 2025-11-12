@@ -103,6 +103,7 @@ class ParallelEmbedding(nn.Module):
         self.vocab_start_idx = rank * self.part_vocab_size
         self.vocab_end_idx = self.vocab_start_idx + self.part_vocab_size
         self.weight = nn.Parameter(torch.empty(self.part_vocab_size, self.dim))
+        # print(f'self.weight: {self.weight.shape} {self.weight.dtype} {self.weight.device}')
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
@@ -117,11 +118,13 @@ class ParallelEmbedding(nn.Module):
         Raises:
             ValueError: If `world_size` is not defined.
         """
+        # print(f'x: {x.shape} {x.dtype} {x.device}')
         if world_size > 1:
             mask = (x < self.vocab_start_idx) | (x >= self.vocab_end_idx)
             x = x - self.vocab_start_idx
             x[mask] = 0
         y = F.embedding(x, self.weight)
+        # print(f'y: {y.shape} {y.dtype} {y.device}')
         if world_size > 1:
             y[mask] = 0
             dist.all_reduce(y)
@@ -730,8 +733,23 @@ class Block(nn.Module):
         Returns:
             torch.Tensor: Output tensor after block computation.
         """
+        # print(f'x: {x.shape} {x.dtype} {x.device}')
+        # print(f'start_pos: {start_pos}')
+        # print(f'freqs_cis: {freqs_cis.shape} {freqs_cis.dtype} {freqs_cis.device}')
+        # print(f'mask: {mask.shape} {mask.dtype} {mask.device}')
+
         x = x + self.attn(self.attn_norm(x), start_pos, freqs_cis, mask)
+        # attn_out = self.attn(self.attn_norm(x), start_pos, freqs_cis, mask)
+        # print(f'attn_out: {attn_out.shape} {attn_out.dtype} {attn_out.device}')
+        # x = x + attn_out
+        # print(f'x: {x.shape} {x.dtype} {x.device}')
+
         x = x + self.ffn(self.ffn_norm(x))
+        # ffn_out = self.ffn(self.ffn_norm(x))
+        # print(f'ffn_out: {ffn_out.shape} {ffn_out.dtype} {ffn_out.device}')
+        # x = x + ffn_out
+        # print(f'x: {x.shape} {x.dtype} {x.device}')
+
         return x
 
 
@@ -759,6 +777,8 @@ class Transformer(nn.Module):
         rank = dist.get_rank() if dist.is_initialized() else 0
         Linear.dtype = torch.float8_e4m3fn if args.dtype == "fp8" else torch.bfloat16
         Linear.scale_fmt = args.scale_fmt
+        # print(f'world_size: {world_size}, rank: {rank}')
+        # print(f'Linear.dtype: {Linear.dtype}, Linear.scale_fmt: {Linear.scale_fmt}')
         super().__init__()
         self.max_seq_len = args.max_seq_len
         self.embed = ParallelEmbedding(args.vocab_size, args.dim)
@@ -781,16 +801,24 @@ class Transformer(nn.Module):
         Returns:
             torch.Tensor: Logits tensor of shape (batch_size, vocab_size).
         """
+        # print(f'tokens: {tokens.shape} {tokens.dtype} {tokens.device}')
         seqlen = tokens.size(1)
+        # print(f'seqlen: {seqlen}')
         h = self.embed(tokens)
+        # print(f'h: {h.shape} {h.dtype} {h.device}')
         freqs_cis = self.freqs_cis[start_pos:start_pos+seqlen]
+        # print(f'freqs_cis: {freqs_cis.shape} {freqs_cis.dtype} {freqs_cis.device}')
         mask = None
         if seqlen > 1:
             mask = torch.full((seqlen, seqlen), float("-inf"), device=tokens.device).triu_(1)
+            # print(f'mask: {mask.shape} {mask.dtype} {mask.device}')
         for layer in self.layers:
             h = layer(h, start_pos, freqs_cis, mask)
+            # print(f'h: {h.shape} {h.dtype} {h.device}')
         h = self.norm(h)[:, -1]
+        # print(f'h: {h.shape} {h.dtype} {h.device}')
         logits = self.head(h)
+        # print(f'logits: {logits.shape} {logits.dtype} {logits.device}')
         if world_size > 1:
             all_logits = [torch.empty_like(logits) for _ in range(world_size)]
             dist.all_gather(all_logits, logits)
@@ -799,10 +827,13 @@ class Transformer(nn.Module):
 
 
 if __name__ == "__main__":
+    import sys
+    print(f"{__file__}:{sys._getframe().f_lineno}")
     torch.set_default_dtype(torch.bfloat16)
     torch.set_default_device("cuda")
     torch.manual_seed(0)
     args = ModelArgs()
     x = torch.randint(0, args.vocab_size, (2, 128))
+    print(f'x: {x.shape} {x.dtype} {x.device}')
     model = Transformer(args)
     print(model(x).size())
